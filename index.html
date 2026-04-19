@@ -1,0 +1,657 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no">
+    <title>주담대 계산기</title>
+    <meta name="description" content="아이폰 홈 화면에서도 깔끔하게 쓰는 주담대 중도상환수수료 및 월 납입금 계산기">
+    <meta name="theme-color" content="#0f172a">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="주담대 계산기">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="format-detection" content="telephone=no">
+
+    <script>
+        (function () {
+            var iconSvg = `
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+                    <defs>
+                        <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+                            <stop offset="0%" stop-color="#2563eb"/>
+                            <stop offset="100%" stop-color="#0f172a"/>
+                        </linearGradient>
+                    </defs>
+                    <rect width="512" height="512" rx="120" fill="url(#g)"/>
+                    <path d="M256 76 84 230h44v190h108V308h40v112h108V230h44Z" fill="#fff" opacity="0.96"/>
+                    <rect x="154" y="178" width="204" height="78" rx="18" fill="#e2e8f0"/>
+                    <text x="338" y="232" fill="#0f172a" font-family="Arial, sans-serif" font-size="44" font-weight="900" text-anchor="end">%</text>
+                    <rect x="154" y="286" width="54" height="44" rx="12" fill="#94a3b8"/>
+                    <rect x="222" y="286" width="54" height="44" rx="12" fill="#94a3b8"/>
+                    <rect x="290" y="286" width="54" height="44" rx="12" fill="#3b82f6"/>
+                    <rect x="154" y="344" width="54" height="44" rx="12" fill="#94a3b8"/>
+                    <rect x="222" y="344" width="54" height="44" rx="12" fill="#94a3b8"/>
+                    <rect x="290" y="344" width="54" height="44" rx="12" fill="#ef4444"/>
+                </svg>`;
+
+            var svgBase64 = btoa(unescape(encodeURIComponent(iconSvg)));
+            var img = new Image();
+            img.src = 'data:image/svg+xml;base64,' + svgBase64;
+            img.onload = function () {
+                var canvas = document.createElement('canvas');
+                canvas.width = 512;
+                canvas.height = 512;
+                var ctx = canvas.getContext('2d');
+                ctx.drawImage(img, 0, 0);
+                var png = canvas.toDataURL('image/png');
+
+                ['apple-touch-icon', 'icon'].forEach(function (rel) {
+                    var link = document.createElement('link');
+                    link.rel = rel;
+                    link.href = png;
+                    document.head.appendChild(link);
+                });
+
+                try {
+                    var manifest = {
+                        name: '주담대 계산기',
+                        short_name: '주담대',
+                        display: 'standalone',
+                        background_color: '#020617',
+                        theme_color: '#0f172a',
+                        start_url: '.',
+                        icons: [{ src: png, sizes: '512x512', type: 'image/png' }]
+                    };
+                    var manifestBlob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
+                    var manifestUrl = URL.createObjectURL(manifestBlob);
+                    var manifestLink = document.createElement('link');
+                    manifestLink.rel = 'manifest';
+                    manifestLink.href = manifestUrl;
+                    document.head.appendChild(manifestLink);
+                } catch (e) {}
+            };
+        })();
+    </script>
+
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <style>
+        :root {
+            color-scheme: light;
+            --safe-top: max(env(safe-area-inset-top), 16px);
+            --safe-bottom: max(env(safe-area-inset-bottom), 18px);
+            --safe-left: max(env(safe-area-inset-left), 16px);
+            --safe-right: max(env(safe-area-inset-right), 16px);
+        }
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        html, body { min-height: 100%; }
+        body {
+            margin: 0;
+            font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif;
+            background:
+                radial-gradient(circle at top left, rgba(59,130,246,.18), transparent 34%),
+                radial-gradient(circle at top right, rgba(14,165,233,.14), transparent 28%),
+                linear-gradient(180deg, #f8fbff 0%, #eef4ff 42%, #f8fafc 100%);
+            color: #0f172a;
+            overscroll-behavior-y: none;
+        }
+        .app-shell {
+            min-height: 100vh;
+            padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
+        }
+        .glass-card {
+            background: rgba(255,255,255,0.72);
+            backdrop-filter: blur(18px);
+            -webkit-backdrop-filter: blur(18px);
+            border: 1px solid rgba(148,163,184,0.16);
+            box-shadow: 0 20px 60px rgba(15, 23, 42, 0.08);
+        }
+        .hero-panel {
+            background: linear-gradient(135deg, rgba(15,23,42,0.96), rgba(30,41,59,0.94) 46%, rgba(37,99,235,0.92));
+            box-shadow: 0 24px 70px rgba(15, 23, 42, 0.28);
+        }
+        .pill-btn {
+            transition: all .2s ease;
+        }
+        .pill-btn:active,
+        .card-lift:active {
+            transform: scale(.98);
+        }
+        .card-lift {
+            transition: transform .22s ease, box-shadow .22s ease, border-color .22s ease;
+        }
+        .card-lift:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 18px 38px rgba(15, 23, 42, .08);
+        }
+        .slider {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 100%;
+            height: 10px;
+            border-radius: 999px;
+            outline: none;
+        }
+        .slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            height: 26px;
+            width: 26px;
+            border-radius: 999px;
+            border: 4px solid #ffffff;
+            background: linear-gradient(135deg, #2563eb, #38bdf8);
+            box-shadow: 0 10px 24px rgba(37, 99, 235, .35);
+            cursor: pointer;
+        }
+        .slider::-moz-range-thumb {
+            height: 26px;
+            width: 26px;
+            border-radius: 999px;
+            border: 4px solid #ffffff;
+            background: linear-gradient(135deg, #2563eb, #38bdf8);
+            box-shadow: 0 10px 24px rgba(37, 99, 235, .35);
+            cursor: pointer;
+        }
+        .input-base {
+            width: 100%;
+            border-radius: 18px;
+            border: 1px solid rgba(148,163,184,.28);
+            background: rgba(255,255,255,.88);
+            padding: 16px 18px;
+            font-size: 17px;
+            font-weight: 800;
+            color: #0f172a;
+            outline: none;
+            transition: all .2s ease;
+            box-shadow: inset 0 1px 0 rgba(255,255,255,.48);
+        }
+        .input-base:focus {
+            border-color: rgba(37,99,235,.55);
+            box-shadow: 0 0 0 4px rgba(59,130,246,.12);
+            background: white;
+        }
+        .field-label {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            margin: 0 0 10px 4px;
+            font-size: 12px;
+            font-weight: 800;
+            letter-spacing: .02em;
+            color: #475569;
+        }
+        .small-muted { color: #64748b; font-size: 11px; }
+        .value-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            border-radius: 999px;
+            padding: 7px 12px;
+            font-size: 12px;
+            font-weight: 800;
+            background: rgba(255,255,255,.12);
+            border: 1px solid rgba(255,255,255,.12);
+            color: #e2e8f0;
+        }
+        .summary-card {
+            position: relative;
+            overflow: hidden;
+        }
+        .summary-card::after {
+            content: '';
+            position: absolute;
+            inset: auto -30px -40px auto;
+            width: 120px;
+            height: 120px;
+            border-radius: 999px;
+            background: radial-gradient(circle, rgba(255,255,255,.14), transparent 70%);
+            pointer-events: none;
+        }
+        .toggle-track {
+            position: relative;
+            width: 56px;
+            height: 32px;
+            border-radius: 999px;
+            transition: background-color .25s ease;
+        }
+        .toggle-thumb {
+            position: absolute;
+            top: 4px;
+            width: 24px;
+            height: 24px;
+            border-radius: 999px;
+            background: white;
+            box-shadow: 0 8px 20px rgba(15,23,42,.18);
+            transition: left .25s ease, transform .25s ease;
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useEffect, useMemo, useState } = React;
+
+        const STORAGE_KEY = 'mortgage-calculator-v2';
+        const DAY_LIMIT = 1500;
+        const FEE_EXEMPT_DAYS = 1095;
+
+        const IconWrap = ({ children, className = '' }) => (
+            <div className={`inline-flex items-center justify-center ${className}`}>{children}</div>
+        );
+
+        const Calculator = ({ className }) => <svg className={className} xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect width="16" height="20" x="4" y="2" rx="2"/><line x1="8" x2="16" y1="6" y2="6"/><line x1="16" x2="16" y1="14" y2="18"/><path d="M16 10h.01"/><path d="M12 10h.01"/><path d="M8 10h.01"/><path d="M12 14h.01"/><path d="M8 14h.01"/><path d="M12 18h.01"/><path d="M8 18h.01"/></svg>;
+        const Calendar = ({ className }) => <svg className={className} xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect width="18" height="18" x="3" y="4" rx="2" ry="2"/><line x1="16" x2="16" y1="2" y2="6"/><line x1="8" x2="8" y1="2" y2="6"/><line x1="3" x2="21" y1="10" y2="10"/></svg>;
+        const Sparkles = ({ className }) => <svg className={className} xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9.94 15.06 8 21l-1.94-5.94L0 13l6.06-2.06L8 5l1.94 5.94L16 13z"/><path d="M20 3v4"/><path d="M22 5h-4"/><path d="M17 17v4"/><path d="M19 19h-4"/></svg>;
+        const TrendingDown = ({ className }) => <svg className={className} xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m3 7 6 6 4-4 8 8"/><path d="M21 10v7h-7"/></svg>;
+        const Shield = ({ className }) => <svg className={className} xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>;
+        const Banknote = ({ className }) => <svg className={className} xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2"/><path d="M6 12h.01M18 12h.01"/></svg>;
+        const Clock = ({ className }) => <svg className={className} xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>;
+        const RefreshCw = ({ className }) => <svg className={className} xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 2v6h-6"/><path d="M3 12a9 9 0 0 1 15.55-6.36L21 8"/><path d="M3 22v-6h6"/><path d="M21 12a9 9 0 0 1-15.55 6.36L3 16"/></svg>;
+
+        const clamp = (value, min, max) => Math.min(Math.max(value, min), max);
+        const toRawNumber = (str) => Number(String(str || '').replace(/[^0-9]/g, ''));
+        const toCommaString = (num) => Number(num || 0).toLocaleString('ko-KR');
+        const toCurrency = (num) => `${toCommaString(Math.round(num || 0))}원`;
+        const toMonthlyText = (num) => `${toCommaString(Math.round(num || 0))}원`;
+
+        function calculatePMT(principal, monthlyRate, totalMonths) {
+            if (principal <= 0 || totalMonths <= 0) return 0;
+            if (monthlyRate === 0) return principal / totalMonths;
+            const factor = Math.pow(1 + monthlyRate, totalMonths);
+            return (principal * monthlyRate * factor) / (factor - 1);
+        }
+
+        function remainingBalance(principal, monthlyRate, totalMonths, paidMonths, pmt) {
+            const normalizedPaidMonths = clamp(paidMonths, 0, totalMonths);
+            if (principal <= 0 || totalMonths <= 0) return 0;
+            if (monthlyRate === 0) {
+                return Math.max(0, principal - pmt * normalizedPaidMonths);
+            }
+            const factor = Math.pow(1 + monthlyRate, totalMonths);
+            const paidFactor = Math.pow(1 + monthlyRate, normalizedPaidMonths);
+            return Math.max(0, (principal * (factor - paidFactor)) / (factor - 1));
+        }
+
+        function Field({ label, hint, suffix, children }) {
+            return (
+                <div>
+                    <div className="field-label">
+                        <span>{label}</span>
+                        {hint ? <span className="small-muted">{hint}</span> : null}
+                    </div>
+                    <div className="relative">
+                        {children}
+                        {suffix ? <span className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 text-sm font-bold">{suffix}</span> : null}
+                    </div>
+                </div>
+            );
+        }
+
+        function StatCard({ title, value, desc, tone = 'slate', icon }) {
+            const styles = {
+                slate: 'from-white to-slate-50 border-slate-200 text-slate-900',
+                blue: 'from-blue-600 to-sky-500 border-blue-500 text-white',
+                emerald: 'from-emerald-500 to-teal-500 border-emerald-400 text-white',
+                rose: 'from-rose-500 to-orange-500 border-rose-400 text-white'
+            };
+            const textSub = tone === 'slate' ? 'text-slate-500' : 'text-white/80';
+            return (
+                <div className={`summary-card rounded-[28px] border bg-gradient-to-br p-5 card-lift ${styles[tone] || styles.slate}`}>
+                    <div className="flex items-start justify-between gap-4 relative z-10">
+                        <div>
+                            <p className={`text-xs font-bold uppercase tracking-[0.18em] ${textSub}`}>{title}</p>
+                            <h3 className="mt-2 text-xl md:text-2xl font-black leading-tight">{value}</h3>
+                            {desc ? <p className={`mt-2 text-sm ${textSub}`}>{desc}</p> : null}
+                        </div>
+                        <div className={`rounded-2xl p-3 ${tone === 'slate' ? 'bg-slate-900 text-white' : 'bg-white/15 text-white'}`}>
+                            {icon}
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+
+        function App() {
+            const [principalStr, setPrincipalStr] = useState('300,000,000');
+            const [rate, setRate] = useState(4.5);
+            const [years, setYears] = useState(30);
+            const [repayDay, setRepayDay] = useState(365);
+            const [repayAmountStr, setRepayAmountStr] = useState('50,000,000');
+            const [feeRate, setFeeRate] = useState(0.8);
+            const [useExemption, setUseExemption] = useState(true);
+            const [mounted, setMounted] = useState(false);
+
+            useEffect(() => {
+                try {
+                    const saved = localStorage.getItem(STORAGE_KEY);
+                    if (saved) {
+                        const parsed = JSON.parse(saved);
+                        if (parsed.principalStr) setPrincipalStr(parsed.principalStr);
+                        if (typeof parsed.rate === 'number') setRate(parsed.rate);
+                        if (typeof parsed.years === 'number') setYears(parsed.years);
+                        if (typeof parsed.repayDay === 'number') setRepayDay(parsed.repayDay);
+                        if (parsed.repayAmountStr) setRepayAmountStr(parsed.repayAmountStr);
+                        if (typeof parsed.feeRate === 'number') setFeeRate(parsed.feeRate);
+                        if (typeof parsed.useExemption === 'boolean') setUseExemption(parsed.useExemption);
+                    }
+                } catch (e) {}
+                setMounted(true);
+            }, []);
+
+            useEffect(() => {
+                if (!mounted) return;
+                const payload = { principalStr, rate, years, repayDay, repayAmountStr, feeRate, useExemption };
+                try {
+                    localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+                } catch (e) {}
+            }, [mounted, principalStr, rate, years, repayDay, repayAmountStr, feeRate, useExemption]);
+
+            const handleCurrencyChange = (setter) => (e) => {
+                const raw = e.target.value.replace(/[^0-9]/g, '');
+                setter(raw ? toCommaString(Number(raw)) : '');
+            };
+
+            const results = useMemo(() => {
+                const principal = toRawNumber(principalStr);
+                const repayAmount = toRawNumber(repayAmountStr);
+                const safeRate = Math.max(0, Number(rate) || 0);
+                const safeYears = clamp(Math.round(Number(years) || 0), 1, 50);
+                const safeRepayDay = clamp(Math.round(Number(repayDay) || 0), 1, DAY_LIMIT);
+                const safeFeeRate = Math.max(0, Number(feeRate) || 0);
+
+                if (principal <= 0 || safeYears <= 0) return null;
+
+                const totalMonths = safeYears * 12;
+                const monthlyRate = safeRate / 100 / 12;
+                const passedMonths = clamp(Math.floor(safeRepayDay / 30.4375), 0, totalMonths - 1);
+                const pmt = calculatePMT(principal, monthlyRate, totalMonths);
+                const remainingBeforeRepay = remainingBalance(principal, monthlyRate, totalMonths, passedMonths, pmt);
+                const actualRepay = Math.min(repayAmount, remainingBeforeRepay);
+                const exemptionLimit = useExemption ? principal * 0.1 : 0;
+                const exemptAmount = Math.min(actualRepay, exemptionLimit);
+                const amountSubjectToFee = Math.max(0, actualRepay - exemptAmount);
+                const feeMultiplier = safeRepayDay < FEE_EXEMPT_DAYS ? (FEE_EXEMPT_DAYS - safeRepayDay) / FEE_EXEMPT_DAYS : 0;
+                const fee = amountSubjectToFee * (safeFeeRate / 100) * feeMultiplier;
+                const remainingAfterRepay = Math.max(0, remainingBeforeRepay - actualRepay);
+                const remainingMonths = Math.max(0, totalMonths - passedMonths);
+                const newPmt = remainingAfterRepay > 0 && remainingMonths > 0 ? calculatePMT(remainingAfterRepay, monthlyRate, remainingMonths) : 0;
+                const originalRemainingInterest = Math.max(0, pmt * remainingMonths - remainingBeforeRepay);
+                const newRemainingInterest = Math.max(0, newPmt * remainingMonths - remainingAfterRepay);
+                const interestSaved = Math.max(0, originalRemainingInterest - newRemainingInterest);
+                const netBenefit = interestSaved - fee;
+                const currentYear = Math.ceil(safeRepayDay / 365);
+                const yearProgress = Math.min(100, (safeRepayDay / FEE_EXEMPT_DAYS) * 100);
+                const effectiveFeeRate = amountSubjectToFee > 0 ? (fee / amountSubjectToFee) * 100 : 0;
+
+                return {
+                    principal,
+                    repayAmount,
+                    safeRate,
+                    safeYears,
+                    safeRepayDay,
+                    safeFeeRate,
+                    totalMonths,
+                    passedMonths,
+                    pmt,
+                    remainingBeforeRepay,
+                    actualRepay,
+                    exemptAmount,
+                    amountSubjectToFee,
+                    fee,
+                    feeMultiplier,
+                    remainingAfterRepay,
+                    remainingMonths,
+                    newPmt,
+                    interestSaved,
+                    netBenefit,
+                    currentYear,
+                    yearProgress,
+                    effectiveFeeRate,
+                    pmtDiff: Math.max(0, pmt - newPmt)
+                };
+            }, [principalStr, rate, years, repayDay, repayAmountStr, feeRate, useExemption]);
+
+            const sliderBackground = {
+                background: `linear-gradient(90deg, #2563eb 0%, #38bdf8 ${((repayDay - 1) / (DAY_LIMIT - 1)) * 100}%, rgba(191,219,254,.75) ${((repayDay - 1) / (DAY_LIMIT - 1)) * 100}%, rgba(191,219,254,.75) 100%)`
+            };
+
+            const applyPreset = (preset) => {
+                setPrincipalStr(toCommaString(preset.principal));
+                setRate(preset.rate);
+                setYears(preset.years);
+                setRepayAmountStr(toCommaString(preset.repay));
+            };
+
+            const resetAll = () => {
+                setPrincipalStr('300,000,000');
+                setRate(4.5);
+                setYears(30);
+                setRepayDay(365);
+                setRepayAmountStr('50,000,000');
+                setFeeRate(0.8);
+                setUseExemption(true);
+            };
+
+            const presets = [
+                { label: '실거주 기본', principal: 300000000, rate: 4.5, years: 30, repay: 50000000 },
+                { label: '보수적', principal: 200000000, rate: 4.1, years: 20, repay: 30000000 },
+                { label: '고액 대출', principal: 500000000, rate: 4.8, years: 35, repay: 100000000 }
+            ];
+
+            return (
+                <main className="app-shell">
+                    <div className="mx-auto max-w-6xl">
+                        <section className="hero-panel rounded-[32px] p-5 md:p-8 text-white relative overflow-hidden mb-5">
+                            <div className="absolute -top-16 -right-10 h-40 w-40 rounded-full bg-sky-300/20 blur-3xl"></div>
+                            <div className="absolute -bottom-24 left-1/4 h-44 w-44 rounded-full bg-blue-500/20 blur-3xl"></div>
+                            <div className="relative z-10 flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
+                                <div>
+                                    <div className="value-badge mb-4">
+                                        <Sparkles className="w-4 h-4" />
+                                        iPhone 홈 화면에 맞춘 앱 스타일
+                                    </div>
+                                    <h1 className="text-[28px] leading-tight md:text-5xl font-black tracking-tight">주담대 계산기</h1>
+                                    <p className="mt-3 max-w-2xl text-sm md:text-base text-slate-200 leading-relaxed">
+                                        중도상환수수료, 월 납입금 변화, 잔여 이자 절감 효과를 한 화면에서 바로 확인하도록 UI를 전면 정리했습니다.
+                                    </p>
+                                </div>
+                                <div className="grid grid-cols-2 gap-3 w-full md:w-auto md:min-w-[320px]">
+                                    <div className="rounded-2xl border border-white/10 bg-white/10 px-4 py-3">
+                                        <div className="text-xs font-bold text-slate-300 uppercase tracking-[0.16em]">현재 월 납입</div>
+                                        <div className="mt-2 text-lg md:text-xl font-black">{toMonthlyText(results?.pmt)}</div>
+                                    </div>
+                                    <div className="rounded-2xl border border-white/10 bg-white/10 px-4 py-3">
+                                        <div className="text-xs font-bold text-slate-300 uppercase tracking-[0.16em]">상환 후 월 납입</div>
+                                        <div className="mt-2 text-lg md:text-xl font-black">{toMonthlyText(results?.newPmt)}</div>
+                                    </div>
+                                </div>
+                            </div>
+                        </section>
+
+                        <section className="glass-card rounded-[32px] overflow-hidden">
+                            <div className="grid lg:grid-cols-[1.05fr_.95fr]">
+                                <div className="p-5 md:p-8 border-b lg:border-b-0 lg:border-r border-slate-200/70 bg-white/55">
+                                    <div className="flex items-center justify-between gap-3 mb-5">
+                                        <div>
+                                            <p className="text-xs font-black uppercase tracking-[0.2em] text-blue-600">입력</p>
+                                            <h2 className="mt-1 text-2xl font-black text-slate-900">대출 조건 설정</h2>
+                                        </div>
+                                        <button onClick={resetAll} className="pill-btn inline-flex items-center gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-2 text-sm font-bold text-slate-700 shadow-sm">
+                                            <RefreshCw className="w-4 h-4" /> 초기화
+                                        </button>
+                                    </div>
+
+                                    <div className="mb-6">
+                                        <div className="field-label">
+                                            <span>빠른 프리셋</span>
+                                            <span className="small-muted">자주 쓰는 조건 바로 적용</span>
+                                        </div>
+                                        <div className="flex flex-wrap gap-2">
+                                            {presets.map((preset) => (
+                                                <button key={preset.label} onClick={() => applyPreset(preset)} className="pill-btn rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-bold text-slate-700 shadow-sm">
+                                                    {preset.label}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    </div>
+
+                                    <div className="space-y-5">
+                                        <Field label="최초 대출 원금" hint="숫자만 입력해도 자동 쉼표" suffix="원">
+                                            <input className="input-base pr-12" type="text" inputMode="numeric" value={principalStr} onChange={handleCurrencyChange(setPrincipalStr)} />
+                                        </Field>
+
+                                        <div className="grid grid-cols-2 gap-4">
+                                            <Field label="금리" hint="고정 / 변동 모두 가능" suffix="%">
+                                                <input className="input-base pr-10" type="number" inputMode="decimal" step="0.01" min="0" value={rate} onChange={(e) => setRate(Number(e.target.value))} />
+                                            </Field>
+                                            <Field label="대출 기간" hint="최대 50년" suffix="년">
+                                                <input className="input-base pr-10" type="number" inputMode="numeric" min="1" max="50" value={years} onChange={(e) => setYears(clamp(Number(e.target.value), 1, 50))} />
+                                            </Field>
+                                        </div>
+
+                                        <div className="rounded-[28px] border border-blue-200/70 bg-gradient-to-br from-blue-50 to-sky-50 p-5 shadow-[inset_0_1px_0_rgba(255,255,255,.75)]">
+                                            <div className="flex items-center justify-between gap-3 mb-4">
+                                                <div>
+                                                    <p className="text-xs font-black uppercase tracking-[0.2em] text-blue-600">중도상환</p>
+                                                    <h3 className="mt-1 text-xl font-black text-slate-900">상환 계획</h3>
+                                                </div>
+                                                <div className="rounded-2xl bg-white/80 px-3 py-2 text-right shadow-sm border border-blue-100">
+                                                    <div className="text-[11px] font-bold text-blue-600 uppercase tracking-[0.15em]">현재 위치</div>
+                                                    <div className="mt-1 text-sm font-black text-slate-900">{repayDay}일 · {results?.currentYear || 1}년 차</div>
+                                                </div>
+                                            </div>
+
+                                            <div>
+                                                <div className="field-label !mb-3">
+                                                    <span className="inline-flex items-center gap-2"><Calendar className="w-4 h-4 text-blue-600" /> 상환 시점</span>
+                                                    <span className="small-muted">대출 실행 후 경과 일수</span>
+                                                </div>
+                                                <input className="slider" style={sliderBackground} type="range" min="1" max={DAY_LIMIT} value={repayDay} onChange={(e) => setRepayDay(Number(e.target.value))} />
+                                                <div className="mt-2 flex items-center justify-between text-[11px] font-bold text-blue-500">
+                                                    <span>1일</span>
+                                                    <span>{Math.min(100, Math.round((repayDay / DAY_LIMIT) * 100))}%</span>
+                                                    <span>{DAY_LIMIT}일</span>
+                                                </div>
+                                            </div>
+
+                                            <div className="mt-5">
+                                                <Field label="중도 상환액" hint="잔액보다 크게 넣으면 자동 조정" suffix="원">
+                                                    <input className="input-base pr-12" type="text" inputMode="numeric" value={repayAmountStr} onChange={handleCurrencyChange(setRepayAmountStr)} />
+                                                </Field>
+                                            </div>
+
+                                            <div className="mt-5 grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                                <Field label="기본 수수료율" hint="은행 약정 기준" suffix="%">
+                                                    <input className="input-base pr-10" type="number" inputMode="decimal" step="0.01" min="0" value={feeRate} onChange={(e) => setFeeRate(Math.max(0, Number(e.target.value)))} />
+                                                </Field>
+                                                <div className="rounded-[22px] border border-blue-100 bg-white/85 p-4 shadow-sm">
+                                                    <div className="flex items-start justify-between gap-4">
+                                                        <div>
+                                                            <div className="text-sm font-black text-slate-900">연 10% 면제 적용</div>
+                                                            <div className="mt-1 text-xs text-slate-500 leading-relaxed">올해 이미 한도를 사용했다면 꺼주세요.</div>
+                                                        </div>
+                                                        <button onClick={() => setUseExemption(!useExemption)} aria-pressed={useExemption} className="shrink-0">
+                                                            <div className="toggle-track" style={{ backgroundColor: useExemption ? '#2563eb' : '#cbd5e1' }}>
+                                                                <span className="toggle-thumb" style={{ left: useExemption ? '28px' : '4px' }}></span>
+                                                            </div>
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div className="p-5 md:p-8 bg-slate-950/[0.02]">
+                                    <div className="mb-5">
+                                        <p className="text-xs font-black uppercase tracking-[0.2em] text-emerald-600">결과</p>
+                                        <h2 className="mt-1 text-2xl font-black text-slate-900">상환 효과 요약</h2>
+                                    </div>
+
+                                    <div className="grid gap-4 md:grid-cols-2">
+                                        <StatCard title="상환 후 월 납입금" value={toMonthlyText(results?.newPmt)} desc={`기존 대비 ${toCurrency(results?.pmtDiff)} 감소`} tone="blue" icon={<Calculator className="w-6 h-6" />} />
+                                        <StatCard title="중도상환수수료" value={results?.fee > 0 ? toCurrency(results?.fee) : '0원'} desc={results?.fee > 0 ? `실효 수수료율 ${results?.effectiveFeeRate?.toFixed(3)}%` : '면제 구간 또는 면제 적용'} tone={results?.fee > 0 ? 'rose' : 'emerald'} icon={<Shield className="w-6 h-6" />} />
+                                        <StatCard title="잔여 이자 절감" value={toCurrency(results?.interestSaved)} desc="남은 기간 동안 줄어드는 이자 총액" tone="emerald" icon={<TrendingDown className="w-6 h-6" />} />
+                                        <StatCard title="상환 후 남은 잔액" value={toCurrency(results?.remainingAfterRepay)} desc={`${results?.remainingMonths || 0}개월 기준 재산정`} tone="slate" icon={<Banknote className="w-6 h-6" />} />
+                                    </div>
+
+                                    <div className="mt-5 rounded-[28px] bg-white border border-slate-200 p-5 md:p-6 shadow-sm">
+                                        <div className="flex items-center justify-between gap-3">
+                                            <div>
+                                                <div className="text-xs font-black uppercase tracking-[0.18em] text-slate-400">핵심 비교</div>
+                                                <h3 className="mt-1 text-lg font-black text-slate-900">숫자로 보는 변화</h3>
+                                            </div>
+                                            <div className="rounded-2xl bg-slate-900 px-3 py-2 text-xs font-black text-white">{results?.currentYear || 1}년 차 시뮬레이션</div>
+                                        </div>
+
+                                        <div className="mt-5 space-y-4">
+                                            <div className="rounded-2xl bg-slate-50 p-4 border border-slate-100">
+                                                <div className="flex items-center justify-between text-sm">
+                                                    <span className="text-slate-500 font-bold">상환 전 대출 잔액</span>
+                                                    <span className="text-slate-900 font-black">{toCurrency(results?.remainingBeforeRepay)}</span>
+                                                </div>
+                                                <div className="mt-3 flex items-center justify-between text-sm">
+                                                    <span className="text-slate-500 font-bold">실제 반영되는 상환액</span>
+                                                    <span className="text-slate-900 font-black">{toCurrency(results?.actualRepay)}</span>
+                                                </div>
+                                            </div>
+
+                                            <div className="grid sm:grid-cols-2 gap-4">
+                                                <div className="rounded-2xl border border-emerald-100 bg-emerald-50 p-4">
+                                                    <div className="text-xs font-black uppercase tracking-[0.16em] text-emerald-600">면제 금액</div>
+                                                    <div className="mt-2 text-xl font-black text-emerald-700">{results?.exemptAmount > 0 ? toCurrency(results?.exemptAmount) : '0원'}</div>
+                                                    <div className="mt-1 text-xs text-emerald-700/80">연 10% 한도 기준</div>
+                                                </div>
+                                                <div className="rounded-2xl border border-amber-100 bg-amber-50 p-4">
+                                                    <div className="text-xs font-black uppercase tracking-[0.16em] text-amber-600">수수료 부과 대상</div>
+                                                    <div className="mt-2 text-xl font-black text-amber-700">{toCurrency(results?.amountSubjectToFee)}</div>
+                                                    <div className="mt-1 text-xs text-amber-700/80">면제 제외 후 금액</div>
+                                                </div>
+                                            </div>
+
+                                            <div className="rounded-2xl border border-slate-200 p-4">
+                                                <div className="flex items-center justify-between gap-3">
+                                                    <div className="inline-flex items-center gap-2 text-slate-800 font-black">
+                                                        <Clock className="w-4 h-4 text-blue-600" /> 수수료 면제 구간 진행도
+                                                    </div>
+                                                    <div className="text-sm font-black text-slate-900">{Math.round(results?.yearProgress || 0)}%</div>
+                                                </div>
+                                                <div className="mt-3 h-3 rounded-full bg-slate-100 overflow-hidden">
+                                                    <div className="h-full rounded-full bg-gradient-to-r from-blue-600 to-sky-400" style={{ width: `${results?.yearProgress || 0}%` }}></div>
+                                                </div>
+                                                <div className="mt-2 flex justify-between text-[11px] font-bold text-slate-400">
+                                                    <span>대출 실행일</span>
+                                                    <span>1,095일 이후 수수료 0</span>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div className="mt-5 rounded-[28px] bg-slate-900 text-white p-5 md:p-6 shadow-xl">
+                                        <div className="text-xs font-black uppercase tracking-[0.18em] text-slate-400">해석</div>
+                                        <p className="mt-3 text-sm md:text-base leading-relaxed text-slate-200">
+                                            지금 조건에서는 <span className="font-black text-white">월 납입금이 {toCurrency(results?.pmtDiff)} 정도 줄고</span>,
+                                            남은 기간 기준으로 <span className="font-black text-emerald-300">이자 {toCurrency(results?.interestSaved)}를 아낄 수 있습니다</span>.
+                                            수수료까지 반영한 순효과는 <span className={`font-black ${results?.netBenefit >= 0 ? 'text-sky-300' : 'text-rose-300'}`}>{toCurrency(Math.abs(results?.netBenefit || 0))}{results?.netBenefit >= 0 ? ' 이득' : ' 부담'}</span> 입니다.
+                                        </p>
+                                        <p className="mt-3 text-xs leading-relaxed text-slate-400">
+                                            실제 은행별 약정은 상품마다 다를 수 있으니, 최종 실행 전에는 약정서의 중도상환수수료 조항과 면제 한도를 한 번 더 확인해 주세요.
+                                        </p>
+                                    </div>
+                                </div>
+                            </div>
+                        </section>
+                    </div>
+                </main>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
